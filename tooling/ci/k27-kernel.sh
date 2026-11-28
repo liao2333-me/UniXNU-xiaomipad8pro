@@ -141,15 +141,22 @@ stage_kdk() {
   if [ -d "$K/System/Library/Frameworks/Kernel.framework" ]; then echo "kdk-notb is there"; return 0; fi
   [ -n "${KDK_DMG:-}" ] && [ -f "$KDK_DMG" ] || { echo "no KDK: set KDK_DMG to a Kernel Debug Kit .dmg (OWNER DECISION: where CI gets it, docs/ci.md)" >&2; exit 1; }
   local mnt=$WORK/kdk-mnt pkgx=$WORK/kdk-pkg
-  mkdir -p "$mnt"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$KDK_DMG"
+  mkdir -p "$mnt"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$KDK_DMG" \
+    || { echo "kdk: hdiutil attach failed for $KDK_DMG" >&2; exit 1; }
   trap 'hdiutil detach -quiet "$mnt" || true' RETURN
   rm -rf "$pkgx"
-  local pkg
-  pkg=$(ls "$mnt"/*.pkg "$mnt"/*/*.pkg 2>/dev/null | head -1)
-  [ -n "$pkg" ] || { echo "no KDK .pkg under $mnt" >&2; exit 1; }
-  pkgutil --expand-full "$pkg" "$pkgx"
-  local payload; payload=$(find "$pkgx" -type d -path '*Payload/Library/Developer/KDKs/*.kdk' | head -1)
-  [ -n "$payload" ] || { echo "no KDK payload in $KDK_DMG" >&2; exit 1; }
+  # The .pkg is at the volume root in some KDK releases and inside a
+  # "Kernel Debug Kit" folder in others, so look one level down as well.
+  local pkg; pkg=$(find "$mnt" -maxdepth 2 -name '*.pkg' -print -quit)
+  [ -n "$pkg" ] || { echo "no .pkg in $KDK_DMG" >&2; exit 1; }
+  pkgutil --expand-full "$pkg" "$pkgx" || { echo "pkgutil failed on $pkg" >&2; exit 1; }
+  # Anchor on Kernel.framework: the distribution also carries a KDK_SDK payload
+  # whose .kdk has no kernel headers, so the first *.kdk directory is not
+  # necessarily the one to keep.
+  local kfw payload
+  kfw=$(find "$pkgx" -type d -path '*Library/Developer/KDKs/*.kdk/System/Library/Frameworks/Kernel.framework' -print -quit)
+  [ -n "$kfw" ] || { echo "no Kernel.framework payload in $KDK_DMG" >&2; exit 1; }
+  payload=${kfw%/System/Library/Frameworks/Kernel.framework}
   mkdir -p "$K"
   # headers and the kernel-support headers only: no kernels, no libraries are kept (nothing Apple-built is linked into ours)
   rsync -a --include='*/' --include='*.h' --include='*.modulemap' --include='*.plist' --exclude='*' "$payload/System" "$payload/usr" "$K/"
