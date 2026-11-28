@@ -39,7 +39,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Host tools
-        run: brew install nasm mtoc acpica 2>&1 | tail -3 || true
+        run: |
+          brew install nasm mtoc acpica llvm lld 2>&1 | tail -3 || true
+          echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/opt/lld/bin" >> "$GITHUB_PATH"
       - name: UEFI checkouts of unixnu.lock
         env:
           UNIXNU_RESEARCH: ${{ runner.temp }}/unixnu-research
@@ -124,4 +127,6 @@ jobs:
           retention-days: 14
       - name: Remove the KDK copy and every leftover input
         if: always()
-        run: rm -rf "$RUNNER_TEMP/kdk.dmg" "$WORK/k27-tree/out/k27/kdk-notb" "$RUNNER_TEMP"/piano-kc.* "$WORK/kdk-mnt" "$WORK/kdk-pkg"
+        run: |
+          hdiutil detach "$WORK/kdk-mnt" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/kdk.dmg" "$WORK/k27-tree/out/k27/kdk-notb" "$RUNNER_TEMP"/piano-kc.* "$WORK/kdk-mnt" "$WORK/kdk-pkg" 2>/dev/null || true
