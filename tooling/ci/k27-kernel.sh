@@ -145,18 +145,19 @@ stage_kdk() {
     || { echo "kdk: hdiutil attach failed for $KDK_DMG" >&2; exit 1; }
   trap 'hdiutil detach -quiet "$mnt" || true' RETURN
   rm -rf "$pkgx"
-  # The .pkg is at the volume root in some KDK releases and inside a
+  # The .pkg sits at the volume root in some KDK releases and inside a
   # "Kernel Debug Kit" folder in others, so look one level down as well.
   local pkg; pkg=$(find "$mnt" -maxdepth 2 -name '*.pkg' -print -quit)
   [ -n "$pkg" ] || { echo "no .pkg in $KDK_DMG" >&2; exit 1; }
   pkgutil --expand-full "$pkg" "$pkgx" || { echo "pkgutil failed on $pkg" >&2; exit 1; }
-  # Anchor on Kernel.framework: the distribution also carries a KDK_SDK payload
-  # whose .kdk has no kernel headers, so the first *.kdk directory is not
-  # necessarily the one to keep.
+  # The payload layout differs between KDK releases: some install a
+  # /Library/Developer/KDKs/<name>.kdk root, others put a MacOSX*.sdk under
+  # Xcode.app. Anchor on Kernel.framework, which both layouts contain.
   local kfw payload
-  kfw=$(find "$pkgx" -type d -path '*Library/Developer/KDKs/*.kdk/System/Library/Frameworks/Kernel.framework' -print -quit)
+  kfw=$(find "$pkgx" -type d -path '*/System/Library/Frameworks/Kernel.framework' -print -quit)
   [ -n "$kfw" ] || { echo "no Kernel.framework payload in $KDK_DMG" >&2; exit 1; }
   payload=${kfw%/System/Library/Frameworks/Kernel.framework}
+  echo "kdk: payload=${payload#$pkgx/}"
   mkdir -p "$K"
   # headers and the kernel-support headers only: no kernels, no libraries are kept (nothing Apple-built is linked into ours)
   rsync -a --include='*/' --include='*.h' --include='*.modulemap' --include='*.plist' --exclude='*' "$payload/System" "$payload/usr" "$K/"
