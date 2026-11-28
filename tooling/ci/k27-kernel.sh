@@ -143,7 +143,11 @@ stage_kdk() {
   local mnt=$WORK/kdk-mnt pkgx=$WORK/kdk-pkg
   mkdir -p "$mnt"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" "$KDK_DMG"
   trap 'hdiutil detach -quiet "$mnt" || true' RETURN
-  rm -rf "$pkgx"; pkgutil --expand-full "$mnt"/*.pkg "$pkgx"
+  rm -rf "$pkgx"
+  local pkg
+  pkg=$(ls "$mnt"/*.pkg "$mnt"/*/*.pkg 2>/dev/null | head -1)
+  [ -n "$pkg" ] || { echo "no KDK .pkg under $mnt" >&2; exit 1; }
+  pkgutil --expand-full "$pkg" "$pkgx"
   local payload; payload=$(find "$pkgx" -type d -path '*Payload/Library/Developer/KDKs/*.kdk' | head -1)
   [ -n "$payload" ] || { echo "no KDK payload in $KDK_DMG" >&2; exit 1; }
   mkdir -p "$K"
